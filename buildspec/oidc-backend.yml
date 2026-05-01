@@ -1,0 +1,52 @@
+version: 0.2
+
+# Builds the OIDC BFF Lambda JAR and Lambda Authorizer JAR.
+# Runs JUnit tests before packaging.
+# Outputs: auth-bff.jar, session-authorizer.jar (flat, discard-paths)
+
+phases:
+  install:
+    runtime-versions:
+      java: corretto21
+    commands:
+      - echo "Java version:" && java -version
+
+  pre_build:
+    commands:
+      - echo "=== OIDC Backend Build Started ==="
+      - 'echo "Branch: $CODEBUILD_WEBHOOK_TRIGGER / Commit: $CODEBUILD_RESOLVED_SOURCE_VERSION"'
+
+  build:
+    commands:
+      # BFF: run tests then package fat JAR
+      - echo "--- Building OIDC BFF ---"
+      - cd oidc-test-app/backend
+      - mvn --no-transfer-progress test package
+      - echo "BFF build complete. JAR size:" && ls -lh target/auth-bff.jar
+
+      # Authorizer: no tests, just package
+      - echo "--- Building OIDC Authorizer ---"
+      - cd ../../oidc-test-app/authorizer
+      - mvn --no-transfer-progress package -DskipTests
+      - echo "Authorizer build complete. JAR size:" && ls -lh target/session-authorizer.jar
+
+  post_build:
+    commands:
+      - echo "=== OIDC Backend Build Completed ==="
+
+artifacts:
+  # discard-paths: output JARs in flat structure
+  # → $CODEBUILD_SRC_DIR_OidcBuild/auth-bff.jar
+  # → $CODEBUILD_SRC_DIR_OidcBuild/session-authorizer.jar
+  files:
+    - oidc-test-app/backend/target/auth-bff.jar
+    - oidc-test-app/authorizer/target/session-authorizer.jar
+  discard-paths: yes
+
+reports:
+  # Publish JUnit test results to CodeBuild test report
+  oidc-test-report:
+    files:
+      - 'oidc-test-app/backend/target/surefire-reports/TEST-*.xml'
+    file-format: JUNITXML
+    discard-paths: no

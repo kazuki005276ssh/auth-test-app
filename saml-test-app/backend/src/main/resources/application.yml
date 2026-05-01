@@ -1,0 +1,29 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: saml-bff
+  security:
+    user:
+      name: disabled
+      password: disabled
+
+logging:
+  level:
+    root: INFO
+    com.example: DEBUG
+    org.opensaml: WARN
+    org.springframework.security: WARN
+
+---
+spring:
+  config:
+    activate:
+      on-profile: lambda
+
+logging:
+  level:
+    root: WARN
+    com.example: INFO
+    org.opensaml: WARN

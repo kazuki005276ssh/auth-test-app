@@ -1,0 +1,17 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Logs
+*.log
+
+# SP key/certificate files
+sp.key
+sp.crt
+sp_pkcs8.key
+saml-secret.json

@@ -1,0 +1,47 @@
+version: 0.2
+
+# Builds both Next.js frontends (oidc-test-app and saml-test-app) as static exports.
+# Output preserves directory structure so cdk-deploy.yml can copy to the right paths.
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 20
+    commands:
+      - echo "Node.js version:" && node --version
+      - echo "npm version:" && npm --version
+
+  pre_build:
+    commands:
+      - echo "=== Frontend Build Started ==="
+
+  build:
+    commands:
+      # OIDC frontend
+      - echo "--- Building OIDC Frontend ---"
+      - cd oidc-test-app/frontend
+      - npm ci
+      - npm run build
+      - echo "OIDC frontend built:" && ls -la out/
+      - cd ../..
+
+      # SAML frontend
+      - echo "--- Building SAML Frontend ---"
+      - cd saml-test-app/frontend
+      - npm ci
+      - npm run build
+      - echo "SAML frontend built:" && ls -la out/
+      - cd ../..
+
+  post_build:
+    commands:
+      - echo "=== Frontend Build Completed ==="
+
+artifacts:
+  # Preserve full path so cdk-deploy.yml can cp to expected locations:
+  #   $CODEBUILD_SRC_DIR_FrontendBuild/oidc-test-app/frontend/out/
+  #   $CODEBUILD_SRC_DIR_FrontendBuild/saml-test-app/frontend/out/
+  files:
+    - 'oidc-test-app/frontend/out/**/*'
+    - 'saml-test-app/frontend/out/**/*'
+  discard-paths: no

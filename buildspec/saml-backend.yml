@@ -1,0 +1,53 @@
+version: 0.2
+
+# Builds the SAML BFF Lambda JAR and Lambda Authorizer JAR.
+# Runs JUnit tests before packaging.
+# Note: OpenSAML 4.x is downloaded from Shibboleth Nexus (not Maven Central).
+# Outputs: saml-bff.jar, session-authorizer.jar (flat, discard-paths)
+
+phases:
+  install:
+    runtime-versions:
+      java: corretto21
+    commands:
+      - echo "Java version:" && java -version
+
+  pre_build:
+    commands:
+      - echo "=== SAML Backend Build Started ==="
+      - 'echo "Branch: $CODEBUILD_WEBHOOK_TRIGGER / Commit: $CODEBUILD_RESOLVED_SOURCE_VERSION"'
+
+  build:
+    commands:
+      # BFF: run tests then package fat JAR
+      # Note: first build may be slow due to OpenSAML download from build.shibboleth.net
+      - echo "--- Building SAML BFF ---"
+      - cd saml-test-app/backend
+      - mvn --no-transfer-progress test package
+      - echo "BFF build complete. JAR size:" && ls -lh target/saml-bff.jar
+
+      # Authorizer: no tests, just package
+      - echo "--- Building SAML Authorizer ---"
+      - cd ../../saml-test-app/authorizer
+      - mvn --no-transfer-progress package -DskipTests
+      - echo "Authorizer build complete. JAR size:" && ls -lh target/session-authorizer.jar
+
+  post_build:
+    commands:
+      - echo "=== SAML Backend Build Completed ==="
+
+artifacts:
+  # discard-paths: output JARs in flat structure
+  # → $CODEBUILD_SRC_DIR_SamlBuild/saml-bff.jar
+  # → $CODEBUILD_SRC_DIR_SamlBuild/session-authorizer.jar
+  files:
+    - saml-test-app/backend/target/saml-bff.jar
+    - saml-test-app/authorizer/target/session-authorizer.jar
+  discard-paths: yes
+
+reports:
+  saml-test-report:
+    files:
+      - 'saml-test-app/backend/target/surefire-reports/TEST-*.xml'
+    file-format: JUNITXML
+    discard-paths: no

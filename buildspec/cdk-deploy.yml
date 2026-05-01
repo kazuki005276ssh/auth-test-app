@@ -1,0 +1,84 @@
+version: 0.2
+
+# CDK Deploy stage: restores compiled artifacts from parallel Build stage,
+# then runs "cdk deploy" for both oidc-test-app and saml-test-app stacks.
+#
+# Extra inputs available as environment variables:
+#   $CODEBUILD_SRC_DIR             : source code (CodeCommit checkout)
+#   $CODEBUILD_SRC_DIR_OidcBuild   : OIDC JAR artifacts (auth-bff.jar, session-authorizer.jar)
+#   $CODEBUILD_SRC_DIR_SamlBuild   : SAML JAR artifacts (saml-bff.jar, session-authorizer.jar)
+#   $CODEBUILD_SRC_DIR_FrontendBuild: frontend artifacts (oidc-test-app/frontend/out/, saml-test-app/frontend/out/)
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 20
+      java: corretto21
+    commands:
+      - echo "Node.js:" && node --version
+      - echo "Java:" && java -version
+      - npm install -g aws-cdk
+
+  pre_build:
+    commands:
+      - 'echo "=== CDK Deploy: Restoring build artifacts ==="'
+
+      # ── OIDC artifacts ──────────────────────────────────────────────────────
+      - mkdir -p oidc-test-app/backend/target oidc-test-app/authorizer/target
+      - |
+        cp "$CODEBUILD_SRC_DIR_OidcBuild/auth-bff.jar" \
+           oidc-test-app/backend/target/auth-bff.jar
+      - |
+        cp "$CODEBUILD_SRC_DIR_OidcBuild/session-authorizer.jar" \
+           oidc-test-app/authorizer/target/session-authorizer.jar
+      - echo "OIDC JARs:" && ls -lh oidc-test-app/backend/target/ oidc-test-app/authorizer/target/
+
+      # ── SAML artifacts ──────────────────────────────────────────────────────
+      - mkdir -p saml-test-app/backend/target saml-test-app/authorizer/target
+      - |
+        cp "$CODEBUILD_SRC_DIR_SamlBuild/saml-bff.jar" \
+           saml-test-app/backend/target/saml-bff.jar
+      - |
+        cp "$CODEBUILD_SRC_DIR_SamlBuild/session-authorizer.jar" \
+           saml-test-app/authorizer/target/session-authorizer.jar
+      - echo "SAML JARs:" && ls -lh saml-test-app/backend/target/ saml-test-app/authorizer/target/
+
+      # ── Frontend artifacts ──────────────────────────────────────────────────
+      - mkdir -p oidc-test-app/frontend/out saml-test-app/frontend/out
+      - |
+        cp -r "$CODEBUILD_SRC_DIR_FrontendBuild/oidc-test-app/frontend/out/." \
+              oidc-test-app/frontend/out/
+      - |
+        cp -r "$CODEBUILD_SRC_DIR_FrontendBuild/saml-test-app/frontend/out/." \
+              saml-test-app/frontend/out/
+      - echo "Frontend files:" && ls oidc-test-app/frontend/out/ && ls saml-test-app/frontend/out/
+
+      - echo "=== Artifact restore complete ==="
+
+  build:
+    commands:
+      # ── Deploy OIDC stack ───────────────────────────────────────────────────
+      - 'echo "--- CDK Deploy: oidc-test-app ---"'
+      - cd oidc-test-app/infra
+      - npm ci
+      - npx cdk deploy --require-approval never --ci --verbose
+      - echo "OIDC stack deployed successfully"
+      - cd ../..
+
+      # ── Deploy SAML stack ───────────────────────────────────────────────────
+      - 'echo "--- CDK Deploy: saml-test-app ---"'
+      - cd saml-test-app/infra
+      - npm ci
+      - npx cdk deploy --require-approval never --ci --verbose
+      - echo "SAML stack deployed successfully"
+      - cd ../..
+
+  post_build:
+    commands:
+      - echo "=== CDK Deploy Completed ==="
+      # Print CloudFront URLs from stack outputs
+      - |
+        echo "=== Deployed Stack URLs ==="
+        aws cloudformation describe-stacks \
+          --query 'Stacks[?contains(StackName, `oidc`) || contains(StackName, `saml`)].Outputs[?OutputKey==`CloudFrontDomain`].{Stack:join(`-`,[`stack`]), URL:OutputValue}' \
+          --output table 2>/dev/null || true
